@@ -1,0 +1,1585 @@
+name: Build Parallel World (Android APK + iOS WebApp)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Generate Parallel World Web App (iOS PWA + Android WebView)
+        run: |
+          mkdir -p www
+          cat << 'PW_HTML_EOF' > www/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+            <meta name="apple-mobile-web-app-capable" content="yes" />
+            <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+            <meta name="apple-mobile-web-app-title" content="Parallel World" />
+            <meta name="theme-color" content="#120924" />
+            <title>Parallel World</title>
+            <link rel="manifest" href="manifest.json" />
+            <link rel="apple-touch-icon" href="icon-192.png" />
+            <link rel="preconnect" href="https://fonts.googleapis.com" />
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+            <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet" />
+            <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+            <style>
+              :root {
+                --bg1: #160a2a;
+                --bg2: #3b1348;
+                --bg3: #83225f;
+                --bg4: #ff6b81;
+                --accent: #ff7aa2;
+                --accent2: #ffb86c;
+                --accent3: #9d7bff;
+                --glass: rgba(255, 255, 255, 0.11);
+                --glass-strong: rgba(255, 255, 255, 0.18);
+                --glass-border: rgba(255, 255, 255, 0.22);
+                --text: #fff8fb;
+                --text-soft: rgba(255, 240, 247, 0.72);
+                --me-bubble: linear-gradient(135deg, rgba(255, 107, 139, 0.92), rgba(169, 92, 255, 0.9));
+                --her-bubble: rgba(255, 255, 255, 0.14);
+                --safe-top: env(safe-area-inset-top, 12px);
+                --safe-bottom: env(safe-area-inset-bottom, 12px);
+              }
+
+              body[data-mood="cozy"] {
+                --bg1: #160a2a; --bg2: #3b1348; --bg3: #83225f; --bg4: #ff6b81;
+                --accent: #ff7aa2; --accent2: #ffb86c; --accent3: #9d7bff;
+              }
+              body[data-mood="missing"] {
+                --bg1: #0c0d29; --bg2: #221c5e; --bg3: #5b2d90; --bg4: #d158a8;
+                --accent: #e07be0; --accent2: #8ec5fc; --accent3: #a66cff;
+              }
+              body[data-mood="sunset"] {
+                --bg1: #23091f; --bg2: #5c1934; --bg3: #b33a44; --bg4: #ff8e53;
+                --accent: #ff9a62; --accent2: #ffd166; --accent3: #ff5c8a;
+              }
+              body[data-mood="movie"] {
+                --bg1: #060612; --bg2: #12122e; --bg3: #2a184a; --bg4: #5e2b70;
+                --accent: #a78bfa; --accent2: #f472b6; --accent3: #38bdf8;
+              }
+              body[data-mood="latenight"] {
+                --bg1: #070917; --bg2: #131c3d; --bg3: #283668; --bg4: #5c3d7a;
+                --accent: #90b8f8; --accent2: #f79cd4; --accent3: #7f5af0;
+              }
+
+              * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+              html, body {
+                height: 100%;
+                width: 100%;
+                overflow: hidden;
+                font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+                color: var(--text);
+                background: var(--bg1);
+              }
+
+              .aurora-bg {
+                position: fixed;
+                inset: 0;
+                z-index: 0;
+                background: linear-gradient(135deg, var(--bg1), var(--bg2), var(--bg3), var(--bg4));
+                background-size: 320% 320%;
+                animation: auroraShift 18s ease infinite;
+                transition: background 1s ease;
+              }
+              .orb {
+                position: fixed;
+                border-radius: 50%;
+                filter: blur(70px);
+                opacity: 0.42;
+                pointer-events: none;
+                z-index: 0;
+                animation: floatOrb 16s ease-in-out infinite alternate;
+              }
+              .orb1 { width: 320px; height: 320px; background: var(--accent); top: -80px; left: -60px; }
+              .orb2 { width: 280px; height: 280px; background: var(--accent3); bottom: -60px; right: -40px; animation-delay: -6s; }
+              .orb3 { width: 220px; height: 220px; background: var(--accent2); top: 45%; left: 30%; opacity: 0.25; animation-delay: -11s; }
+
+              @keyframes auroraShift {
+                0% { background-position: 0% 50%; }
+                50% { background-position: 100% 50%; }
+                100% { background-position: 0% 50%; }
+              }
+              @keyframes floatOrb {
+                0% { transform: translate(0, 0) scale(1); }
+                100% { transform: translate(40px, -35px) scale(1.15); }
+              }
+
+              #particles {
+                position: fixed;
+                inset: 0;
+                pointer-events: none;
+                z-index: 1000;
+                overflow: hidden;
+              }
+              .heart-burst {
+                position: absolute;
+                font-size: 28px;
+                animation: burstUp 2.2s ease-out forwards;
+                filter: drop-shadow(0 0 10px rgba(255,122,162,0.8));
+              }
+              @keyframes burstUp {
+                0% { transform: translateY(0) scale(0.6) rotate(0deg); opacity: 1; }
+                100% { transform: translateY(-260px) scale(1.45) rotate(22deg); opacity: 0; }
+              }
+
+              /* Privacy Blur Overlay when backgrounded */
+              #privacyShield {
+                position: fixed;
+                inset: 0;
+                z-index: 9999;
+                backdrop-filter: blur(42px);
+                -webkit-backdrop-filter: blur(42px);
+                background: rgba(12, 6, 24, 0.85);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                flex-direction: column;
+                gap: 12px;
+                text-align: center;
+              }
+              #privacyShield.show { display: flex; }
+
+              /* Lock Screen */
+              #lockScreen {
+                position: fixed;
+                inset: 0;
+                z-index: 500;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                padding: 28px;
+                backdrop-filter: blur(28px);
+                -webkit-backdrop-filter: blur(28px);
+                background: rgba(16, 8, 32, 0.62);
+              }
+              #lockScreen.hidden { display: none; }
+              .lock-brand {
+                font-family: 'Playfair Display', serif;
+                font-size: 32px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                background: linear-gradient(90deg, #fff, var(--accent), var(--accent2));
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                margin-bottom: 6px;
+              }
+              .lock-sub {
+                font-size: 13.5px;
+                color: var(--text-soft);
+                margin-bottom: 28px;
+              }
+              .pin-dots {
+                display: flex;
+                gap: 18px;
+                margin-bottom: 28px;
+              }
+              .pin-dot {
+                width: 15px;
+                height: 15px;
+                border-radius: 50%;
+                border: 2px solid rgba(255,255,255,0.45);
+                transition: all 0.2s ease;
+              }
+              .pin-dot.filled {
+                background: var(--accent);
+                border-color: var(--accent);
+                box-shadow: 0 0 14px var(--accent);
+                transform: scale(1.15);
+              }
+              .keypad {
+                display: grid;
+                grid-template-columns: repeat(3, 74px);
+                gap: 16px;
+              }
+              .key {
+                width: 74px;
+                height: 74px;
+                border-radius: 50%;
+                border: 1px solid var(--glass-border);
+                background: var(--glass);
+                color: var(--text);
+                font-size: 24px;
+                font-weight: 500;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition: transform 0.12s, background 0.15s;
+                user-select: none;
+              }
+              .key:active { transform: scale(0.92); background: var(--glass-strong); }
+              .key.ghost { background: transparent; border-color: transparent; font-size: 15px; color: var(--text-soft); }
+              .lock-error {
+                min-height: 20px;
+                margin-top: 18px;
+                font-size: 13px;
+                color: #ff9bb3;
+              }
+
+              /* Setup / Pairing Modal */
+              #pairModal {
+                position: fixed;
+                inset: 0;
+                z-index: 420;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+                background: rgba(10, 5, 22, 0.72);
+                backdrop-filter: blur(18px);
+                -webkit-backdrop-filter: blur(18px);
+              }
+              #pairModal.show { display: flex; }
+              .modal-card {
+                width: 100%;
+                max-width: 390px;
+                background: rgba(25, 13, 46, 0.88);
+                border: 1px solid var(--glass-border);
+                border-radius: 28px;
+                padding: 24px;
+                box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+              }
+              .modal-card h2 {
+                font-family: 'Playfair Display', serif;
+                font-size: 24px;
+                margin-bottom: 6px;
+              }
+              .modal-card p { font-size: 13px; color: var(--text-soft); margin-bottom: 18px; line-height: 1.45; }
+              .field { margin-bottom: 14px; }
+              .field label { display: block; font-size: 12px; color: var(--text-soft); margin-bottom: 6px; }
+              .field input, .field select {
+                width: 100%;
+                padding: 12px 14px;
+                border-radius: 14px;
+                border: 1px solid var(--glass-border);
+                background: rgba(255,255,255,0.08);
+                color: var(--text);
+                font-family: inherit;
+                font-size: 15px;
+                outline: none;
+              }
+              .field input:focus { border-color: var(--accent); }
+              .btn-primary {
+                width: 100%;
+                padding: 13px 18px;
+                border-radius: 16px;
+                border: none;
+                background: linear-gradient(135deg, var(--accent), var(--accent3));
+                color: #fff;
+                font-size: 15px;
+                font-weight: 600;
+                cursor: pointer;
+                box-shadow: 0 10px 25px rgba(255, 107, 139, 0.35);
+              }
+              .btn-secondary {
+                width: 100%;
+                padding: 11px 16px;
+                border-radius: 14px;
+                border: 1px solid var(--glass-border);
+                background: var(--glass);
+                color: var(--text);
+                font-size: 14px;
+                cursor: pointer;
+                margin-top: 8px;
+              }
+
+              /* Main Shell */
+              .app-shell {
+                position: relative;
+                z-index: 2;
+                height: 100%;
+                display: flex;
+                flex-direction: column;
+                padding-top: var(--safe-top);
+                padding-bottom: var(--safe-bottom);
+              }
+
+              .topbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 10px 16px;
+                gap: 10px;
+              }
+              .partner-pill {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                background: var(--glass);
+                border: 1px solid var(--glass-border);
+                padding: 6px 14px 6px 8px;
+                border-radius: 999px;
+                backdrop-filter: blur(18px);
+                -webkit-backdrop-filter: blur(18px);
+                cursor: pointer;
+              }
+              .avatar-dot {
+                width: 34px;
+                height: 34px;
+                border-radius: 50%;
+                background: linear-gradient(135deg, var(--accent), var(--accent2));
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-weight: 700;
+                font-size: 14px;
+                position: relative;
+              }
+              .status-dot {
+                position: absolute;
+                bottom: 0;
+                right: 0;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                border: 2px solid var(--bg1);
+                background: #9ca3af;
+              }
+              .status-dot.online { background: #34d399; box-shadow: 0 0 8px #34d399; }
+              .partner-meta .name { font-size: 14px; font-weight: 600; line-height: 1.1; }
+              .partner-meta .status { font-size: 11px; color: var(--text-soft); }
+
+              .top-actions { display: flex; gap: 8px; }
+              .icon-btn {
+                width: 38px;
+                height: 38px;
+                border-radius: 50%;
+                border: 1px solid var(--glass-border);
+                background: var(--glass);
+                color: var(--text);
+                font-size: 16px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                backdrop-filter: blur(14px);
+                -webkit-backdrop-filter: blur(14px);
+              }
+              .icon-btn:active { transform: scale(0.92); }
+
+              /* Views */
+              .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+              .view.active { display: flex; }
+
+              /* Chat View */
+              .mood-bar {
+                display: flex;
+                gap: 7px;
+                padding: 2px 16px 8px;
+                overflow-x: auto;
+                scrollbar-width: none;
+              }
+              .mood-bar::-webkit-scrollbar { display: none; }
+              .mood-chip {
+                flex-shrink: 0;
+                padding: 5px 12px;
+                border-radius: 999px;
+                border: 1px solid var(--glass-border);
+                background: var(--glass);
+                color: var(--text-soft);
+                font-size: 12px;
+                cursor: pointer;
+                transition: all 0.2s;
+              }
+              .mood-chip.active {
+                background: linear-gradient(135deg, var(--accent), var(--accent3));
+                color: #fff;
+                border-color: transparent;
+                font-weight: 500;
+              }
+
+              .messages {
+                flex: 1;
+                overflow-y: auto;
+                padding: 10px 14px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+                scroll-behavior: smooth;
+              }
+              .msg-row { display: flex; flex-direction: column; max-width: 82%; }
+              .msg-row.me { align-self: flex-end; align-items: flex-end; }
+              .msg-row.her { align-self: flex-start; align-items: flex-start; }
+              .bubble {
+                padding: 10px 14px;
+                border-radius: 20px;
+                font-size: 14.5px;
+                line-height: 1.42;
+                word-break: break-word;
+                backdrop-filter: blur(18px);
+                -webkit-backdrop-filter: blur(18px);
+                box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+              }
+              .me .bubble {
+                background: var(--me-bubble);
+                border-bottom-right-radius: 6px;
+              }
+              .her .bubble {
+                background: var(--her-bubble);
+                border: 1px solid var(--glass-border);
+                border-bottom-left-radius: 6px;
+              }
+              .bubble.sticker-bubble {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                padding: 2px;
+                font-size: 56px;
+                line-height: 1.1;
+                animation: stickerPop 0.35s ease;
+              }
+              .bubble img.chat-img, .bubble video.chat-vid {
+                max-width: 230px;
+                max-height: 280px;
+                border-radius: 14px;
+                display: block;
+              }
+              .bubble audio { width: 220px; height: 36px; }
+              .msg-time {
+                font-size: 10px;
+                color: var(--text-soft);
+                margin-top: 3px;
+                padding: 0 6px;
+              }
+              @keyframes stickerPop {
+                0% { transform: scale(0.4); opacity: 0; }
+                70% { transform: scale(1.12); }
+                100% { transform: scale(1); opacity: 1; }
+              }
+
+              .typing-pill {
+                padding: 0 18px 6px;
+                font-size: 12px;
+                color: var(--accent2);
+                min-height: 18px;
+                font-style: italic;
+              }
+
+              .sticker-drawer {
+                display: none;
+                padding: 10px 14px;
+                background: rgba(18, 9, 36, 0.85);
+                border-top: 1px solid var(--glass-border);
+                backdrop-filter: blur(22px);
+                -webkit-backdrop-filter: blur(22px);
+                grid-template-columns: repeat(6, 1fr);
+                gap: 10px;
+                max-height: 180px;
+                overflow-y: auto;
+              }
+              .sticker-drawer.show { display: grid; }
+              .stk {
+                font-size: 32px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 6px;
+                border-radius: 14px;
+                background: var(--glass);
+                cursor: pointer;
+              }
+              .stk img { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; }
+
+              .composer {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 8px 12px 10px;
+                background: rgba(16, 8, 32, 0.45);
+                backdrop-filter: blur(20px);
+                -webkit-backdrop-filter: blur(20px);
+                border-top: 1px solid rgba(255,255,255,0.1);
+              }
+              .composer input[type="text"] {
+                flex: 1;
+                padding: 11px 15px;
+                border-radius: 999px;
+                border: 1px solid var(--glass-border);
+                background: rgba(255,255,255,0.1);
+                color: var(--text);
+                font-family: inherit;
+                font-size: 14.5px;
+                outline: none;
+              }
+              .composer input::placeholder { color: rgba(255,240,247,0.52); }
+              .send-btn {
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                border: none;
+                background: linear-gradient(135deg, var(--accent), var(--accent3));
+                color: #fff;
+                font-size: 16px;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+              }
+
+              /* Cinema Room View */
+              .cinema-wrap {
+                flex: 1;
+                overflow-y: auto;
+                padding: 12px 16px 20px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+              }
+              .card {
+                background: var(--glass);
+                border: 1px solid var(--glass-border);
+                border-radius: 24px;
+                padding: 16px;
+                backdrop-filter: blur(18px);
+                -webkit-backdrop-filter: blur(18px);
+              }
+              .card h3 { font-size: 16px; margin-bottom: 6px; font-weight: 600; }
+              .card p { font-size: 12.5px; color: var(--text-soft); line-height: 1.4; margin-bottom: 12px; }
+              .video-stage {
+                width: 100%;
+                aspect-ratio: 16 / 9;
+                background: #05030b;
+                border-radius: 18px;
+                overflow: hidden;
+                position: relative;
+                border: 1px solid var(--glass-border);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              .video-stage video, .video-stage iframe {
+                width: 100%;
+                height: 100%;
+                border: 0;
+                object-fit: contain;
+              }
+              .stage-empty {
+                text-align: center;
+                padding: 20px;
+                color: var(--text-soft);
+                font-size: 13px;
+              }
+              .cinema-row { display: flex; gap: 8px; flex-wrap: wrap; }
+              .pill-btn {
+                flex: 1;
+                min-width: 120px;
+                padding: 11px 14px;
+                border-radius: 14px;
+                border: 1px solid var(--glass-border);
+                background: rgba(255,255,255,0.12);
+                color: var(--text);
+                font-size: 13px;
+                font-weight: 500;
+                cursor: pointer;
+              }
+              .pill-btn.primary {
+                background: linear-gradient(135deg, var(--accent), var(--accent3));
+                border: none;
+              }
+
+              /* Memories Wall */
+              .memories-grid {
+                flex: 1;
+                overflow-y: auto;
+                padding: 12px 14px 20px;
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 12px;
+                align-content: start;
+              }
+              .polaroid {
+                background: rgba(255, 255, 255, 0.94);
+                padding: 8px 8px 24px;
+                border-radius: 12px;
+                box-shadow: 0 10px 24px rgba(0,0,0,0.3);
+                color: #2b183d;
+                transform: rotate(var(--rot, -1deg));
+              }
+              .polaroid img, .polaroid video {
+                width: 100%;
+                aspect-ratio: 1 / 1;
+                object-fit: cover;
+                border-radius: 7px;
+                display: block;
+              }
+              .polaroid span {
+                display: block;
+                font-size: 11px;
+                text-align: center;
+                margin-top: 7px;
+                font-weight: 500;
+              }
+
+              /* Call Overlay */
+              #callOverlay {
+                position: fixed;
+                inset: 0;
+                z-index: 460;
+                display: none;
+                flex-direction: column;
+                background: radial-gradient(circle at top, #3b1348, #090414 75%);
+                padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 20px);
+              }
+              #callOverlay.show { display: flex; }
+              .call-stage {
+                flex: 1;
+                position: relative;
+                border-radius: 26px;
+                overflow: hidden;
+                background: rgba(255,255,255,0.06);
+                border: 1px solid var(--glass-border);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              #remoteVideo { width: 100%; height: 100%; object-fit: cover; }
+              #localVideo {
+                position: absolute;
+                bottom: 14px;
+                right: 14px;
+                width: 104px;
+                height: 146px;
+                border-radius: 16px;
+                object-fit: cover;
+                border: 2px solid var(--accent);
+                background: #000;
+                box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+              }
+              .call-label {
+                position: absolute;
+                top: 18px;
+                left: 18px;
+                background: rgba(0,0,0,0.45);
+                padding: 6px 14px;
+                border-radius: 999px;
+                font-size: 13px;
+              }
+              .call-controls {
+                display: flex;
+                justify-content: center;
+                gap: 16px;
+                padding-top: 20px;
+              }
+              .call-btn {
+                width: 56px;
+                height: 56px;
+                border-radius: 50%;
+                border: 1px solid var(--glass-border);
+                background: var(--glass-strong);
+                color: #fff;
+                font-size: 20px;
+                cursor: pointer;
+              }
+              .call-btn.hangup { background: #ef4444; border: none; }
+              .call-btn.muted { background: rgba(255,255,255,0.28); opacity: 0.7; }
+
+              /* Bottom Nav */
+              .bottom-nav {
+                display: flex;
+                justify-content: space-around;
+                padding: 8px 16px 6px;
+                background: rgba(14, 7, 28, 0.55);
+                border-top: 1px solid rgba(255,255,255,0.1);
+                backdrop-filter: blur(22px);
+                -webkit-backdrop-filter: blur(22px);
+              }
+              .nav-item {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 3px;
+                font-size: 11px;
+                color: var(--text-soft);
+                cursor: pointer;
+                padding: 4px 16px;
+                border-radius: 14px;
+                transition: all 0.2s;
+              }
+              .nav-item.active {
+                color: #fff;
+                background: var(--glass);
+              }
+              .nav-icon { font-size: 19px; }
+
+              .toast {
+                position: fixed;
+                top: calc(var(--safe-top) + 64px);
+                left: 50%;
+                transform: translateX(-50%);
+                background: rgba(20, 10, 38, 0.92);
+                border: 1px solid var(--accent);
+                padding: 9px 18px;
+                border-radius: 999px;
+                font-size: 13px;
+                z-index: 900;
+                display: none;
+                box-shadow: 0 8px 25px rgba(0,0,0,0.45);
+              }
+              .toast.show { display: block; }
+            </style>
+          </head>
+          <body data-mood="cozy">
+            <div class="aurora-bg"></div>
+            <div class="orb orb1"></div>
+            <div class="orb orb2"></div>
+            <div class="orb orb3"></div>
+            <div id="particles"></div>
+            <div id="toast" class="toast"></div>
+
+            <!-- Privacy Shield on App Switch -->
+            <div id="privacyShield">
+              <div style="font-size:40px;">🔒</div>
+              <div style="font-family:'Playfair Display',serif;font-size:22px;">Parallel World</div>
+              <div style="font-size:13px;color:var(--text-soft);">Private Space Protected</div>
+            </div>
+
+            <!-- App Lock Screen -->
+            <div id="lockScreen">
+              <div class="lock-brand">Parallel World</div>
+              <div class="lock-sub" id="lockPrompt">Enter your secret PIN</div>
+              <div class="pin-dots" id="pinDots">
+                <div class="pin-dot"></div><div class="pin-dot"></div>
+                <div class="pin-dot"></div><div class="pin-dot"></div>
+              </div>
+              <div class="keypad">
+                <div class="key" data-k="1">1</div><div class="key" data-k="2">2</div><div class="key" data-k="3">3</div>
+                <div class="key" data-k="4">4</div><div class="key" data-k="5">5</div><div class="key" data-k="6">6</div>
+                <div class="key" data-k="7">7</div><div class="key" data-k="8">8</div><div class="key" data-k="9">9</div>
+                <div class="key ghost" id="pinClear">Clear</div><div class="key" data-k="0">0</div><div class="key ghost" id="pinBack">⌫</div>
+              </div>
+              <div class="lock-error" id="lockError"></div>
+            </div>
+
+            <!-- Pairing / Settings Modal -->
+            <div id="pairModal">
+              <div class="modal-card">
+                <h2>Your Private World</h2>
+                <p>Use the exact same <b>Secret Room Code</b> on both phones. Choose <b>Partner A</b> on one phone and <b>Partner B</b> on the other.</p>
+                <div class="field">
+                  <label>Your Name</label>
+                  <input type="text" id="cfgMyName" placeholder="e.g. Me" />
+                </div>
+                <div class="field">
+                  <label>Partner's Name</label>
+                  <input type="text" id="cfgPartnerName" placeholder="e.g. My Love" />
+                </div>
+                <div class="field">
+                  <label>Secret Room Code</label>
+                  <input type="text" id="cfgRoom" placeholder="e.g. OURWORLD2026" />
+                </div>
+                <div class="field">
+                  <label>Role on this phone</label>
+                  <select id="cfgRole">
+                    <option value="A">Partner A (e.g. Android)</option>
+                    <option value="B">Partner B (e.g. iPhone)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Change 4-digit App Lock PIN (optional)</label>
+                  <input type="password" id="cfgPin" maxlength="4" inputmode="numeric" placeholder="Leave blank to keep current" />
+                </div>
+                <button class="btn-primary" id="saveCfgBtn">Save & Connect</button>
+                <button class="btn-secondary" id="closeCfgBtn">Close</button>
+              </div>
+            </div>
+
+            <!-- Voice / Video / Screen Share Call Overlay -->
+            <div id="callOverlay">
+              <div class="call-stage">
+                <video id="remoteVideo" autoplay playsinline></video>
+                <div class="call-label" id="callLabel">Connecting...</div>
+                <video id="localVideo" autoplay playsinline muted></video>
+              </div>
+              <div class="call-controls">
+                <button class="call-btn" id="toggleMicBtn" title="Mute">🎤</button>
+                <button class="call-btn" id="toggleCamBtn" title="Camera">📷</button>
+                <button class="call-btn" id="shareScreenCallBtn" title="Share Screen + Audio">🖥️</button>
+                <button class="call-btn hangup" id="hangupBtn" title="End Call">📞</button>
+              </div>
+            </div>
+
+            <!-- Main App Shell -->
+            <div class="app-shell">
+              <header class="topbar">
+                <div class="partner-pill" id="openSettingsBtn">
+                  <div class="avatar-dot">
+                    <span id="partnerInitial">♥</span>
+                    <span class="status-dot" id="statusDot"></span>
+                  </div>
+                  <div class="partner-meta">
+                    <div class="name" id="partnerNameDisplay">Parallel World</div>
+                    <div class="status" id="connStatus">Tap to pair room</div>
+                  </div>
+                </div>
+                <div class="top-actions">
+                  <button class="icon-btn" id="heartPulseBtn" title="Send Love Pulse">💗</button>
+                  <button class="icon-btn" id="voiceCallBtn" title="Voice Call">📞</button>
+                  <button class="icon-btn" id="videoCallBtn" title="Video Call">📹</button>
+                  <button class="icon-btn" id="lockNowBtn" title="Lock Now">🔒</button>
+                </div>
+              </header>
+
+              <!-- CHAT VIEW -->
+              <section class="view active" id="view-chat">
+                <div class="mood-bar" id="moodBar">
+                  <button class="mood-chip active" data-m="cozy">Cozy ✨</button>
+                  <button class="mood-chip" data-m="missing">Missing You 🌙</button>
+                  <button class="mood-chip" data-m="sunset">Sunset 🌅</button>
+                  <button class="mood-chip" data-m="movie">Movie Night 🍿</button>
+                  <button class="mood-chip" data-m="latenight">Late Night 🌌</button>
+                </div>
+                <div class="messages" id="messages"></div>
+                <div class="typing-pill" id="typingPill"></div>
+                <div class="sticker-drawer" id="stickerDrawer"></div>
+                <div class="composer">
+                  <button class="icon-btn" id="stickerToggleBtn" title="Stickers">😊</button>
+                  <button class="icon-btn" id="mediaPickBtn" title="Photo / Video">📎</button>
+                  <button class="icon-btn" id="voiceNoteBtn" title="Voice Note">🎙️</button>
+                  <input type="file" id="mediaInput" accept="image/*,video/*" hidden />
+                  <input type="file" id="customStickerInput" accept="image/*" hidden />
+                  <input type="text" id="msgInput" placeholder="Whisper something..." autocomplete="off" />
+                  <button class="send-btn" id="sendBtn">➤</button>
+                </div>
+              </section>
+
+              <!-- CINEMA ROOM VIEW -->
+              <section class="view" id="view-cinema">
+                <div class="cinema-wrap">
+                  <div class="card">
+                    <h3>🎬 Cinema Room</h3>
+                    <p>Watch together in real time. Share your screen with internal audio (for non-DRM players & browser streams) or sync a YouTube / local video with your partner.</p>
+                    <div class="video-stage" id="cinemaStage">
+                      <div class="stage-empty" id="stageEmpty">No stream active yet.<br />Start a Screen Share or load a movie below.</div>
+                      <video id="cinemaVideo" playsinline controls style="display:none;"></video>
+                      <iframe id="cinemaIframe" allow="autoplay; encrypted-media; fullscreen" allowfullscreen style="display:none;"></iframe>
+                    </div>
+                  </div>
+                  <div class="card">
+                    <h3>Screen Share with Audio</h3>
+                    <p>Best on Android Chrome / APK & desktop. For DRM apps (Netflix/Prime/Hotstar), use Synced Video below.</p>
+                    <div class="cinema-row">
+                      <button class="pill-btn primary" id="startScreenBtn">🖥️ Share Screen + Audio</button>
+                      <button class="pill-btn" id="stopScreenBtn">⏹ Stop Share</button>
+                    </div>
+                  </div>
+                  <div class="card">
+                    <h3>Synced Theater Mode</h3>
+                    <div class="field">
+                      <input type="text" id="ytUrlInput" placeholder="Paste YouTube link to watch together..." />
+                    </div>
+                    <div class="cinema-row">
+                      <button class="pill-btn primary" id="loadYtBtn">▶️ Sync YouTube</button>
+                      <button class="pill-btn" id="pickLocalMovieBtn">📁 Local Video</button>
+                      <input type="file" id="localMovieInput" accept="video/*" hidden />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- MEMORIES WALL VIEW -->
+              <section class="view" id="view-memories">
+                <div style="padding: 8px 16px 2px; display:flex; justify-content:space-between; align-items:center;">
+                  <div style="font-family:'Playfair Display',serif;font-size:20px;">Our Memories</div>
+                  <button class="mood-chip active" id="addCustomStickerBtn">+ Custom Sticker</button>
+                </div>
+                <div class="memories-grid" id="memoriesGrid"></div>
+              </section>
+
+              <!-- Bottom Nav -->
+              <nav class="bottom-nav">
+                <div class="nav-item active" data-tab="chat"><span class="nav-icon">💌</span>Chat</div>
+                <div class="nav-item" data-tab="cinema"><span class="nav-icon">🍿</span>Cinema</div>
+                <div class="nav-item" data-tab="memories"><span class="nav-icon">📸</span>Memories</div>
+              </nav>
+            </div>
+
+            <script>
+              (() => {
+                const STICKERS = ['💖','😘','🥰','🤗','🥺','✨','🌹','🌙','🍫','🧸','🎬','🍿','💤','🔥','💋','🦋','🎉','☕'];
+                const STORAGE_KEY = 'pw_state_v1';
+                let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || {
+                  pin: '',
+                  myName: 'Me',
+                  partnerName: 'My Love',
+                  room: '',
+                  role: 'A',
+                  mood: 'cozy',
+                  messages: [],
+                  memories: [],
+                  customStickers: []
+                };
+
+                const saveState = () => {
+                  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    ...state,
+                    messages: state.messages.slice(-120),
+                    memories: state.memories.slice(-40),
+                    customStickers: state.customStickers.slice(-18)
+                  })); } catch (e) {}
+                };
+
+                // DOM helpers
+                const $ = (id) => document.getElementById(id);
+                const toast = (msg) => {
+                  const t = $('toast');
+                  t.textContent = msg;
+                  t.classList.add('show');
+                  clearTimeout(toast._t);
+                  toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+                };
+
+                // Floating Hearts Burst
+                const burstHearts = (emoji = '💗', count = 14) => {
+                  const c = $('particles');
+                  for (let i = 0; i < count; i++) {
+                    const el = document.createElement('div');
+                    el.className = 'heart-burst';
+                    el.textContent = emoji;
+                    el.style.left = (15 + Math.random() * 70) + '%';
+                    el.style.bottom = (8 + Math.random() * 20) + '%';
+                    el.style.animationDelay = (Math.random() * 0.45) + 's';
+                    c.appendChild(el);
+                    setTimeout(() => el.remove(), 2600);
+                  }
+                  if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
+                };
+
+                // App Lock Logic
+                let enteredPin = '';
+                let isSetupPin = !state.pin;
+                const updateDots = () => {
+                  document.querySelectorAll('#pinDots .pin-dot').forEach((d, i) => {
+                    d.classList.toggle('filled', i < enteredPin.length);
+                  });
+                };
+                const showLock = () => {
+                  enteredPin = '';
+                  isSetupPin = !state.pin;
+                  $('lockPrompt').textContent = isSetupPin ? 'Create a 4-digit PIN to lock your world' : 'Enter your secret PIN';
+                  $('lockError').textContent = '';
+                  updateDots();
+                  $('lockScreen').classList.remove('hidden');
+                };
+                const handlePinDigit = (d) => {
+                  if (enteredPin.length >= 4) return;
+                  enteredPin += d;
+                  updateDots();
+                  if (enteredPin.length === 4) {
+                    setTimeout(() => {
+                      if (isSetupPin) {
+                        state.pin = enteredPin;
+                        saveState();
+                        $('lockScreen').classList.add('hidden');
+                        toast('App Lock enabled 🔒');
+                        if (!state.room) openSettings();
+                      } else if (enteredPin === state.pin) {
+                        $('lockScreen').classList.add('hidden');
+                        if (!state.room) openSettings();
+                      } else {
+                        $('lockError').textContent = 'Wrong PIN — try again';
+                        enteredPin = '';
+                        updateDots();
+                        if (navigator.vibrate) navigator.vibrate(180);
+                      }
+                    }, 120);
+                  }
+                };
+                document.querySelectorAll('.key[data-k]').forEach(k => k.addEventListener('click', () => handlePinDigit(k.dataset.k)));
+                $('pinClear').addEventListener('click', () => { enteredPin = ''; updateDots(); });
+                $('pinBack').addEventListener('click', () => { enteredPin = enteredPin.slice(0, -1); updateDots(); });
+                $('lockNowBtn').addEventListener('click', showLock);
+
+                // Privacy Shield on tab/app background
+                document.addEventListener('visibilitychange', () => {
+                  if (document.hidden) $('privacyShield').classList.add('show');
+                  else setTimeout(() => $('privacyShield').classList.remove('show'), 180);
+                });
+
+                // Mood Theme
+                const applyMood = (mood, broadcast = false) => {
+                  state.mood = mood;
+                  document.body.dataset.mood = mood;
+                  document.querySelectorAll('.mood-chip[data-m]').forEach(c => c.classList.toggle('active', c.dataset.m === mood));
+                  saveState();
+                  if (broadcast) sendPacket({ type: 'mood', mood });
+                };
+                document.querySelectorAll('.mood-chip[data-m]').forEach(c => c.addEventListener('click', () => applyMood(c.dataset.m, true)));
+
+                // Tabs
+                document.querySelectorAll('.nav-item').forEach(item => {
+                  item.addEventListener('click', () => {
+                    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+                    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+                    item.classList.add('active');
+                    $('view-' + item.dataset.tab).classList.add('active');
+                    if (item.dataset.tab === 'memories') renderMemories();
+                  });
+                });
+
+                // Settings / Pairing
+                const openSettings = () => {
+                  $('cfgMyName').value = state.myName || 'Me';
+                  $('cfgPartnerName').value = state.partnerName || 'My Love';
+                  $('cfgRoom').value = state.room || '';
+                  $('cfgRole').value = state.role || 'A';
+                  $('cfgPin').value = '';
+                  $('pairModal').classList.add('show');
+                };
+                $('openSettingsBtn').addEventListener('click', openSettings);
+                $('closeCfgBtn').addEventListener('click', () => $('pairModal').classList.remove('show'));
+                $('saveCfgBtn').addEventListener('click', () => {
+                  const room = $('cfgRoom').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+                  if (!room) { toast('Enter a Secret Room Code'); return; }
+                  state.myName = $('cfgMyName').value.trim() || 'Me';
+                  state.partnerName = $('cfgPartnerName').value.trim() || 'My Love';
+                  state.room = room;
+                  state.role = $('cfgRole').value;
+                  const newPin = $('cfgPin').value.trim();
+                  if (/^\d{4}$/.test(newPin)) state.pin = newPin;
+                  saveState();
+                  updateHeaderUI();
+                  $('pairModal').classList.remove('show');
+                  initPeer();
+                });
+
+                const updateHeaderUI = () => {
+                  $('partnerNameDisplay').textContent = state.partnerName || 'Parallel World';
+                  $('partnerInitial').textContent = (state.partnerName || '♥')[0].toUpperCase();
+                };
+
+                // Messages rendering
+                const renderMessage = (m, scroll = true) => {
+                  const wrap = document.createElement('div');
+                  wrap.className = 'msg-row ' + (m.from === 'me' ? 'me' : 'her');
+                  const b = document.createElement('div');
+                  b.className = 'bubble';
+                  if (m.kind === 'text') {
+                    b.textContent = m.content;
+                  } else if (m.kind === 'sticker') {
+                    b.classList.add('sticker-bubble');
+                    if (m.content.startsWith('data:image')) {
+                      const img = document.createElement('img');
+                      img.src = m.content;
+                      img.style.width = '112px'; img.style.height = '112px'; img.style.objectFit = 'contain';
+                      b.appendChild(img);
+                    } else {
+                      b.textContent = m.content;
+                    }
+                  } else if (m.kind === 'image') {
+                    const img = document.createElement('img');
+                    img.src = m.content; img.className = 'chat-img';
+                    b.appendChild(img);
+                  } else if (m.kind === 'video') {
+                    const v = document.createElement('video');
+                    v.src = m.content; v.controls = true; v.playsInline = true; v.className = 'chat-vid';
+                    b.appendChild(v);
+                  } else if (m.kind === 'audio') {
+                    const a = document.createElement('audio');
+                    a.src = m.content; a.controls = true;
+                    b.appendChild(a);
+                  }
+                  const time = document.createElement('div');
+                  time.className = 'msg-time';
+                  time.textContent = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  wrap.appendChild(b);
+                  wrap.appendChild(time);
+                  $('messages').appendChild(wrap);
+                  if (scroll) $('messages').scrollTop = $('messages').scrollHeight;
+                };
+
+                const addMessage = (kind, content, from = 'me') => {
+                  const m = { id: Date.now() + Math.random(), kind, content, from, ts: Date.now() };
+                  state.messages.push(m);
+                  if (kind === 'image' || kind === 'video') {
+                    state.memories.push({ kind, content, ts: m.ts, label: from === 'me' ? state.myName : state.partnerName });
+                  }
+                  saveState();
+                  renderMessage(m, true);
+                  if (from === 'me') sendPacket({ type: 'chat', kind, content });
+                };
+
+                const renderMemories = () => {
+                  const g = $('memoriesGrid');
+                  g.innerHTML = '';
+                  if (!state.memories.length) {
+                    g.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-soft);padding:40px 10px;font-size:13.5px;">Photos & videos you share in chat will appear here as Polaroid memories ✨</div>';
+                    return;
+                  }
+                  [...state.memories].reverse().forEach((mem, idx) => {
+                    const card = document.createElement('div');
+                    card.className = 'polaroid';
+                    card.style.setProperty('--rot', (idx % 2 === 0 ? -1.8 : 1.8) + 'deg');
+                    if (mem.kind === 'video') {
+                      const v = document.createElement('video');
+                      v.src = mem.content; v.controls = true; v.playsInline = true;
+                      card.appendChild(v);
+                    } else {
+                      const img = document.createElement('img');
+                      img.src = mem.content;
+                      card.appendChild(img);
+                    }
+                    const s = document.createElement('span');
+                    s.textContent = (mem.label || '') + ' · ' + new Date(mem.ts).toLocaleDateString();
+                    card.appendChild(s);
+                    g.appendChild(card);
+                  });
+                };
+
+                // Stickers
+                const renderStickers = () => {
+                  const d = $('stickerDrawer');
+                  d.innerHTML = '';
+                  [...STICKERS, ...state.customStickers].forEach(s => {
+                    const el = document.createElement('div');
+                    el.className = 'stk';
+                    if (s.startsWith('data:image')) {
+                      const img = document.createElement('img'); img.src = s; el.appendChild(img);
+                    } else { el.textContent = s; }
+                    el.addEventListener('click', () => {
+                      addMessage('sticker', s, 'me');
+                      d.classList.remove('show');
+                    });
+                    d.appendChild(el);
+                  });
+                };
+                $('stickerToggleBtn').addEventListener('click', () => $('stickerDrawer').classList.toggle('show'));
+                $('addCustomStickerBtn').addEventListener('click', () => $('customStickerInput').click());
+                $('customStickerInput').addEventListener('change', (e) => {
+                  const f = e.target.files[0]; if (!f) return;
+                  const r = new FileReader();
+                  r.onload = () => {
+                    state.customStickers.push(r.result);
+                    saveState();
+                    renderStickers();
+                    toast('Custom sticker added!');
+                  };
+                  r.readAsDataURL(f);
+                });
+
+                // Chat Send & Typing
+                const sendText = () => {
+                  const v = $('msgInput').value.trim();
+                  if (!v) return;
+                  addMessage('text', v, 'me');
+                  $('msgInput').value = '';
+                };
+                $('sendBtn').addEventListener('click', sendText);
+                $('msgInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+                let typingT;
+                $('msgInput').addEventListener('input', () => {
+                  clearTimeout(typingT);
+                  sendPacket({ type: 'typing', on: true });
+                  typingT = setTimeout(() => sendPacket({ type: 'typing', on: false }), 1400);
+                });
+
+                // Media picker
+                $('mediaPickBtn').addEventListener('click', () => $('mediaInput').click());
+                $('mediaInput').addEventListener('change', (e) => {
+                  const f = e.target.files[0]; if (!f) return;
+                  if (f.size > 14 * 1024 * 1024) { toast('Keep clips under 14 MB for instant P2P send'); return; }
+                  const r = new FileReader();
+                  r.onload = () => addMessage(f.type.startsWith('video') ? 'video' : 'image', r.result, 'me');
+                  r.readAsDataURL(f);
+                  e.target.value = '';
+                });
+
+                // Voice notes
+                let mediaRec, recChunks = [], isRec = false;
+                $('voiceNoteBtn').addEventListener('click', async () => {
+                  if (!isRec) {
+                    try {
+                      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                      mediaRec = new MediaRecorder(stream);
+                      recChunks = [];
+                      mediaRec.ondataavailable = (ev) => recChunks.push(ev.data);
+                      mediaRec.onstop = () => {
+                        const blob = new Blob(recChunks, { type: 'audio/webm' });
+                        const r = new FileReader();
+                        r.onload = () => addMessage('audio', r.result, 'me');
+                        r.readAsDataURL(blob);
+                        stream.getTracks().forEach(t => t.stop());
+                      };
+                      mediaRec.start();
+                      isRec = true;
+                      $('voiceNoteBtn').textContent = '⏹';
+                      toast('Recording voice note... tap again to send');
+                    } catch (err) { toast('Mic permission needed'); }
+                  } else {
+                    mediaRec.stop();
+                    isRec = false;
+                    $('voiceNoteBtn').textContent = '🎙️';
+                  }
+                });
+
+                // Love Pulse
+                $('heartPulseBtn').addEventListener('click', () => {
+                  burstHearts('💗', 16);
+                  sendPacket({ type: 'pulse' });
+                });
+
+                // PeerJS P2P Connection
+                let peer = null, conn = null, activeCall = null, localStream = null, screenStream = null;
+                const myPeerId = () => `pw-${state.room}-${state.role}`;
+                const partnerPeerId = () => `pw-${state.room}-${state.role === 'A' ? 'B' : 'A'}`;
+
+                const setOnlineUI = (online, text) => {
+                  $('statusDot').classList.toggle('online', online);
+                  $('connStatus').textContent = text;
+                };
+
+                const sendPacket = (pkt) => {
+                  if (conn && conn.open) {
+                    try { conn.send(pkt); } catch (e) {}
+                  }
+                };
+
+                const bindConn = (c) => {
+                  conn = c;
+                  c.on('open', () => {
+                    setOnlineUI(true, 'Connected in Parallel World');
+                    toast(`${state.partnerName} is here 💗`);
+                  });
+                  c.on('data', (pkt) => {
+                    if (!pkt || !pkt.type) return;
+                    if (pkt.type === 'chat') addMessage(pkt.kind, pkt.content, 'her');
+                    else if (pkt.type === 'typing') $('typingPill').textContent = pkt.on ? `${state.partnerName} is typing...` : '';
+                    else if (pkt.type === 'mood') applyMood(pkt.mood, false);
+                    else if (pkt.type === 'pulse') { burstHearts('💖', 20); toast(`${state.partnerName} sent a love pulse 💗`); }
+                    else if (pkt.type === 'cinema-yt') loadYouTube(pkt.url, false);
+                    else if (pkt.type === 'cinema-ctrl') {
+                      const v = $('cinemaVideo');
+                      if (pkt.action === 'play') { v.currentTime = pkt.t; v.play().catch(()=>{}); }
+                      if (pkt.action === 'pause') { v.pause(); v.currentTime = pkt.t; }
+                      if (pkt.action === 'seek') { v.currentTime = pkt.t; }
+                    }
+                  });
+                  c.on('close', () => setOnlineUI(false, 'Reconnecting...'));
+                };
+
+                const initPeer = () => {
+                  if (!state.room) return;
+                  if (peer) { try { peer.destroy(); } catch(e){} }
+                  setOnlineUI(false, 'Connecting...');
+                  peer = new Peer(myPeerId(), { debug: 0 });
+                  peer.on('open', () => {
+                    setOnlineUI(false, 'Waiting for partner...');
+                    const c = peer.connect(partnerPeerId(), { reliable: true });
+                    bindConn(c);
+                    setInterval(() => {
+                      if ((!conn || !conn.open) && peer && !peer.destroyed) {
+                        const retry = peer.connect(partnerPeerId(), { reliable: true });
+                        bindConn(retry);
+                      }
+                    }, 5000);
+                  });
+                  peer.on('connection', (c) => bindConn(c));
+                  peer.on('call', async (incoming) => {
+                    const wantsVideo = confirm(`Incoming call from ${state.partnerName}. Answer?`);
+                    if (!wantsVideo) { incoming.close(); return; }
+                    try {
+                      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                      $('localVideo').srcObject = localStream;
+                      $('callOverlay').classList.add('show');
+                      $('callLabel').textContent = `Live with ${state.partnerName}`;
+                      incoming.answer(localStream);
+                      bindCall(incoming);
+                    } catch (err) {
+                      toast('Allow camera/mic to answer call');
+                    }
+                  });
+                  peer.on('error', () => {});
+                };
+
+                const bindCall = (call) => {
+                  activeCall = call;
+                  call.on('stream', (rs) => {
+                    $('remoteVideo').srcObject = rs;
+                    $('cinemaVideo').srcObject = rs;
+                    if ($('view-cinema').classList.contains('active')) {
+                      $('stageEmpty').style.display = 'none';
+                      $('cinemaIframe').style.display = 'none';
+                      $('cinemaVideo').style.display = 'block';
+                    }
+                  });
+                  call.on('close', endCall);
+                };
+
+                const startCall = async (video = true) => {
+                  if (!peer || !state.room) { openSettings(); return; }
+                  try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+                    $('localVideo').srcObject = localStream;
+                    $('callOverlay').classList.add('show');
+                    $('callLabel').textContent = `Calling ${state.partnerName}...`;
+                    const call = peer.call(partnerPeerId(), localStream);
+                    bindCall(call);
+                  } catch (err) { toast('Camera / Mic permission required'); }
+                };
+
+                const endCall = () => {
+                  if (activeCall) { try { activeCall.close(); } catch(e){} activeCall = null; }
+                  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+                  if (screenStream) { screenStream.getTracks().forEach(t => t.stop()); screenStream = null; }
+                  $('callOverlay').classList.remove('show');
+                  $('remoteVideo').srcObject = null;
+                  $('localVideo').srcObject = null;
+                };
+
+                const startScreenShare = async () => {
+                  if (!peer || !state.room) { openSettings(); return; }
+                  try {
+                    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+                    $('stageEmpty').style.display = 'none';
+                    $('cinemaIframe').style.display = 'none';
+                    $('cinemaVideo').style.display = 'block';
+                    $('cinemaVideo').srcObject = screenStream;
+                    $('cinemaVideo').muted = true;
+                    $('cinemaVideo').play().catch(()=>{});
+                    const call = peer.call(partnerPeerId(), screenStream);
+                    bindCall(call);
+                    toast('Sharing screen with audio 🖥️');
+                    screenStream.getVideoTracks()[0].onended = () => {
+                      endCall();
+                      $('cinemaVideo').srcObject = null;
+                      $('cinemaVideo').style.display = 'none';
+                      $('stageEmpty').style.display = 'block';
+                    };
+                  } catch (err) {
+                    toast('Screen share not supported on this device/browser (use Synced Theater)');
+                  }
+                };
+
+                $('voiceCallBtn').addEventListener('click', () => startCall(false));
+                $('videoCallBtn').addEventListener('click', () => startCall(true));
+                $('hangupBtn').addEventListener('click', endCall);
+                $('shareScreenCallBtn').addEventListener('click', startScreenShare);
+                $('startScreenBtn').addEventListener('click', startScreenShare);
+                $('stopScreenBtn').addEventListener('click', () => {
+                  endCall();
+                  $('cinemaVideo').srcObject = null;
+                  $('cinemaVideo').style.display = 'none';
+                  $('stageEmpty').style.display = 'block';
+                });
+                $('toggleMicBtn').addEventListener('click', () => {
+                  if (!localStream) return;
+                  const t = localStream.getAudioTracks()[0];
+                  if (t) { t.enabled = !t.enabled; $('toggleMicBtn').classList.toggle('muted', !t.enabled); }
+                });
+                $('toggleCamBtn').addEventListener('click', () => {
+                  if (!localStream) return;
+                  const t = localStream.getVideoTracks()[0];
+                  if (t) { t.enabled = !t.enabled; $('toggleCamBtn').classList.toggle('muted', !t.enabled); }
+                });
+
+                // Cinema Synced YouTube / Local Video
+                const parseYtId = (url) => {
+                  const m = url.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/);
+                  return m ? m[1] : null;
+                };
+                const loadYouTube = (url, broadcast = true) => {
+                  const id = parseYtId(url);
+                  if (!id) { toast('Invalid YouTube URL'); return; }
+                  $('stageEmpty').style.display = 'none';
+                  $('cinemaVideo').style.display = 'none';
+                  $('cinemaIframe').style.display = 'block';
+                  $('cinemaIframe').src = `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0`;
+                  if (broadcast) sendPacket({ type: 'cinema-yt', url });
+                };
+                $('loadYtBtn').addEventListener('click', () => loadYouTube($('ytUrlInput').value.trim(), true));
+
+                $('pickLocalMovieBtn').addEventListener('click', () => $('localMovieInput').click());
+                $('localMovieInput').addEventListener('change', (e) => {
+                  const f = e.target.files[0]; if (!f) return;
+                  const url = URL.createObjectURL(f);
+                  $('stageEmpty').style.display = 'none';
+                  $('cinemaIframe').style.display = 'none';
+                  const v = $('cinemaVideo');
+                  v.srcObject = null; v.src = url; v.muted = false; v.style.display = 'block';
+                  v.onplay = () => sendPacket({ type: 'cinema-ctrl', action: 'play', t: v.currentTime });
+                  v.onpause = () => sendPacket({ type: 'cinema-ctrl', action: 'pause', t: v.currentTime });
+                  v.onseeked = () => sendPacket({ type: 'cinema-ctrl', action: 'seek', t: v.currentTime });
+                  toast('Both load the same file to sync play/pause/seek');
+                });
+
+                // Register Service Worker for iOS/Android PWA
+                if ('serviceWorker' in navigator) {
+                  navigator.serviceWorker.register('sw.js').catch(()=>{});
+                }
+
+                // Boot
+                updateHeaderUI();
+                applyMood(state.mood || 'cozy', false);
+                renderStickers();
+                state.messages.forEach(m => renderMessage(m, false));
+                $('messages').scrollTop = $('messages').scrollHeight;
+                showLock();
+                if (state.room) initPeer();
+              })();
+            </script>
+          </body>
+          </html>
+          PW_HTML_EOF
+
+          cat << 'PW_MANIFEST_EOF' > www/manifest.json
+          {
+            "name": "Parallel World",
+            "short_name": "Parallel World",
+            "description": "Our private romantic space for chat, calls, stickers, and movie nights.",
+            "start_url": "./index.html",
+            "display": "standalone",
+            "orientation": "portrait",
+            "background_color": "#120924",
+            "theme_color": "#120924",
+            "icons": [
+              { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+              { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+            ]
+          }
+          PW_MANIFEST_EOF
+
+          cat << 'PW_SW_EOF' > www/sw.js
+          const CACHE = 'parallel-world-v1';
+          self.addEventListener('install', (e) => {
+            e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html', './manifest.json'])));
+            self.skipWaiting();
+          });
+          self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+          self.addEventListener('fetch', (e) => {
+            e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+          });
+          PW_SW_EOF
+
+          python3 -m pip install -q pillow
+          python3 - << 'PW_ICON_EOF'
+          from PIL import Image, ImageDraw
+          for size in (192, 512):
+              img = Image.new("RGBA", (size, size), (22, 10, 42, 255))
+              d = ImageDraw.Draw(img)
+              for y in range(size):
+                  t = y / size
+                  r = int(22 + t * 233)
+                  g = int(10 + t * 88)
+                  b = int(42 + t * 100)
+                  d.line([(0, y), (size, y)], fill=(r, g, b, 255))
+              cx, cy = size // 2, size // 2
+              s = int(size * 0.28)
+              d.ellipse([cx - s, cy - s, cx + int(s*0.1), cy + int(s*0.1)], fill=(255, 240, 247, 235))
+              d.ellipse([cx - int(s*0.1), cy - s, cx + s, cy + int(s*0.1)], fill=(255, 240, 247, 235))
+              d.polygon([(cx - int(s*0.95), cy - int(s*0.15)), (cx + int(s*0.95), cy - int(s*0.15)), (cx, cy + int(s*1.05))], fill=(255, 240, 247, 235))
+              img.save(f"www/icon-{size}.png")
+          PW_ICON_EOF
+
+      - name: Upload iOS Web App to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+
+      - name: Initialize Capacitor & Build Android APK
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Parallel World" "com.parallelworld.app" --web-dir www
+          npx cap add android
+
+          # Add required Android permissions for camera, mic, calls, and screen share
+          python3 - << 'PW_PERM_EOF'
+          from pathlib import Path
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          txt = manifest_path.read_text()
+          perms = '''
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+          '''
+          txt = txt.replace("<application", perms + "\n    <application", 1)
+          manifest_path.write_text(txt)
+          PW_PERM_EOF
+
+          # Enable privacy FLAG_SECURE & WebView camera/mic permissions
+          cat << 'PW_JAVA_EOF' > android/app/src/main/java/com/parallelworld/app/MainActivity.java
+          package com.parallelworld.app;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  // Hide screen preview in recent-apps switcher & block unwanted screenshots
+                  getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+              }
+
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> request.grant(request.getResources()));
+                          }
+                      });
+                  }
+              }
+          }
+          PW_JAVA_EOF
+
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParallelWorld-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  deploy-ios-webapp:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages (Open on iPhone Safari -> Add to Home Screen)
+        id: deployment
+        uses: actions/deploy-pages@v4
